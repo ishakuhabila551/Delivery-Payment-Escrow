@@ -76,6 +76,17 @@
     bool
 )
 
+(define-map escrow-notes
+    {
+        escrow-id: uint,
+        author: principal,
+    }
+    {
+        note: (string-ascii 500),
+        last-updated-at: uint,
+    }
+)
+
 (define-private (get-platform-fee (amount uint))
     (/ (* amount (var-get platform-fee-rate)) u10000)
 )
@@ -681,6 +692,29 @@
     )
 )
 
+(define-public (set-escrow-note
+        (escrow-id uint)
+        (note (string-ascii 500))
+    )
+    (match (map-get? escrows escrow-id)
+        escrow-data (begin
+            (asserts! (is-buyer-or-seller escrow-id) ERR_UNAUTHORIZED)
+            (map-set escrow-notes
+                {
+                    escrow-id: escrow-id,
+                    author: tx-sender,
+                }
+                {
+                    note: note,
+                    last-updated-at: stacks-block-height,
+                }
+            )
+            (ok true)
+        )
+        ERR_NOT_FOUND
+    )
+)
+
 (define-read-only (get-escrow-summary (escrow-id uint))
     (match (map-get? escrows escrow-id)
         escrow-data (some {
@@ -693,6 +727,29 @@
             is-expired: (> stacks-block-height (get delivery-deadline escrow-data)),
             platform-fee: (get-platform-fee (get amount escrow-data)),
         })
+        none
+    )
+)
+
+(define-read-only (get-escrow-notes (escrow-id uint))
+    (match (map-get? escrows escrow-id)
+        escrow-data (let (
+                (buyer (get buyer escrow-data))
+                (seller (get seller escrow-data))
+                (buyer-note (map-get? escrow-notes {
+                    escrow-id: escrow-id,
+                    author: buyer,
+                }))
+                (seller-note (map-get? escrow-notes {
+                    escrow-id: escrow-id,
+                    author: seller,
+                }))
+            )
+            (some {
+                buyer-note: buyer-note,
+                seller-note: seller-note,
+            })
+        )
         none
     )
 )
